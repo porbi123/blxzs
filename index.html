@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>叙事膨胀器</title>
+<style>
+  *{box-sizing:border-box;margin:0}
+  body{background:#edeef0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+       color:#262626;font-size:14px;padding:24px 14px 70px;display:flex;justify-content:center}
+  .box{width:min(680px,100%)}
+  h1{font-size:19px;font-weight:600;color:#3a3a3a;margin-bottom:4px}
+  .sub{font-size:12px;color:#9a9aa2;margin-bottom:18px;line-height:1.7}
+  .tabs{display:flex;gap:6px;margin-bottom:12px}
+  .tabs button{flex:1;padding:9px 0;border:1px solid #e2e2e6;background:#fff;border-radius:6px;
+               font-size:13px;color:#666;cursor:pointer;font-family:inherit;transition:.15s}
+  .tabs button.on{background:#576b95;border-color:#576b95;color:#fff}
+  .card{background:#fff;border-radius:8px;padding:18px;box-shadow:0 1px 3px rgba(0,0,0,.06);margin-bottom:12px}
+  textarea{width:100%;min-height:88px;border:1px solid #e2e2e6;border-radius:6px;padding:10px 12px;
+           font-family:inherit;font-size:14px;line-height:1.7;resize:vertical;outline:none}
+  textarea:focus{border-color:#a99cff}
+  input{width:100%;padding:8px 10px;border:1px solid #e2e2e6;border-radius:6px;font-size:13px;
+        font-family:inherit;outline:none;margin-bottom:8px}
+  input:focus{border-color:#a99cff}
+  .lv{display:flex;gap:8px;margin:14px 0}
+  .lv button{flex:1;padding:9px 0;border:1px solid #e2e2e6;background:#fff;border-radius:6px;
+             font-size:13px;color:#666;cursor:pointer;font-family:inherit;transition:.15s}
+  .lv button.on{background:#576b95;border-color:#576b95;color:#fff}
+  .go{width:100%;padding:11px 0;border:none;border-radius:6px;background:#576b95;color:#fff;
+      font-size:14px;cursor:pointer;font-family:inherit}
+  .go:hover{background:#46587c}
+  .go:disabled{background:#b9c0d0;cursor:default}
+  .out{background:#fff;border-radius:8px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,.06);
+       font-size:15px;line-height:2.1;min-height:80px;white-space:pre-wrap;word-break:break-word;display:none}
+  .out.show{display:block}
+  .out.err{color:#c0506e;font-size:13px;line-height:1.9}
+  .tools{display:flex;gap:8px;margin-top:12px;display:none}
+  .tools.show{display:flex}
+  .tools button{flex:1;padding:9px 0;border:1px solid #e2e2e6;background:#fff;border-radius:6px;
+                font-size:13px;color:#576b95;cursor:pointer;font-family:inherit}
+  .tools button:hover{background:#f6f7fb}
+  .hint{font-size:11px;color:#a9a9b0;line-height:1.75;margin-top:-2px;margin-bottom:10px}
+  .foot{font-size:11px;color:#b3b3b8;text-align:center;margin-top:26px;line-height:1.8}
+
+  .fab{position:fixed;right:18px;bottom:18px;background:#576b95;color:#fff;border:none;
+       border-radius:22px;padding:9px 16px;font-size:13px;font-family:inherit;cursor:pointer;
+       box-shadow:0 3px 12px rgba(0,0,0,.18);z-index:20}
+  .fab:hover{background:#46587c}
+  .sheet{position:fixed;right:18px;bottom:66px;width:min(390px,calc(100vw - 36px));max-height:64vh;
+         overflow-y:auto;background:#fff;border-radius:10px;padding:16px 18px;
+         box-shadow:0 8px 28px rgba(0,0,0,.18);font-size:13px;line-height:1.85;z-index:19;
+         opacity:0;transform:translateY(10px) scale(.98);pointer-events:none;transition:.22s}
+  .sheet.show{opacity:1;transform:none;pointer-events:auto}
+  .sheet h3{font-size:14px;color:#576b95;margin:0 0 10px}
+  .sheet h4{font-size:13px;color:#8a4a72;margin:14px 0 4px}
+  .sheet p{margin:0 0 4px;color:#444}
+  .sheet .tip{color:#999;font-size:12px;margin-top:12px;border-top:1px solid #f0f0f0;padding-top:10px}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>叙事膨胀器</h1>
+  <div class="sub">输入一句平淡的话，选一个剂量，输出一段啰嗦的叙述。</div>
+
+  <div class="tabs">
+    <button class="tab on" data-tab="local">本地版</button>
+    <button class="tab" data-tab="api">API 版</button>
+  </div>
+
+  <div class="card" id="cfgBox" style="display:none">
+    <input id="base" placeholder="Base URL，例如 https://api.openai.com/v1">
+    <input id="key"  placeholder="API Key" type="password">
+    <input id="model" placeholder="模型名，例如 gpt-4o-mini">
+    <button class="go" onclick="saveCfg()" style="background:#8a8fb0">保 存 配 置</button>
+    <div class="hint" style="margin-top:10px;margin-bottom:0">
+      配置只保存在本机浏览器。公开部署时不要把 key 写进代码。
+    </div>
+  </div>
+
+  <div class="card">
+    <textarea id="inp" placeholder="例如：我小学的时候偷了同学一块橡皮，被发现了。"></textarea>
+    <div class="lv">
+      <button data-lv="1" class="on">轻度</button>
+      <button data-lv="2">中度</button>
+      <button data-lv="3">重度</button>
+      <button data-lv="4">不要命</button>
+    </div>
+    <button class="go" id="goBtn" onclick="run()">膨 胀 一 下</button>
+  </div>
+
+  <div class="out" id="out"></div>
+  <div class="tools" id="tools">
+    <button onclick="copy(event)">复制</button>
+    <button onclick="run()">再来一版</button>
+  </div>
+
+  <div class="foot">随机模板拼接 · 每次输出都不同</div>
+</div>
+
+<button class="fab" id="fab">玩法 ▾</button>
+<div class="sheet" id="sheet">
+  <h3>玩法</h3>
+  <h4>两个引擎</h4>
+  <p><b>本地版</b>：不联网，模板拼接，免费，离线可用。</p>
+  <p><b>API 版</b>：把文本发给兼容 OpenAI 的接口，由模型改写，自然度高一个量级。</p>
+  <h4>四个剂量</h4>
+  <p><b>轻度</b>：只加语气词和空格断句。<br>
+     <b>中度</b>：加自我重复、改口、无关细节。<br>
+     <b>重度</b>：加开场句、括号内心话。<br>
+     <b>不要命</b>：全部加满，含错别字、重复句、半途而废。</p>
+  <h4>故意的毛病</h4>
+  <p>没有逗号句号，全靠空格。句子会断在半路。有些词重复两遍。偶尔有同音错别字。</p>
+  <h4>彩蛋</h4>
+  <p>某些词会触发额外段落。</p>
+  <p class="tip">纯随机拼接，不针对任何真实人物。如有雷同，纯属巧合。</p>
+</div>
+
+<script>
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+const chance=p=>Math.random()<p;
+const $=id=>document.getElementById(id);
+let lv=1,engine='local';
+
+/* ============ 内置指令（拆分存放） ============ */
+const PROMPT=[
+  '你是一个语体改写器。把用户给的平淡叙述，改写成下面这种口语风格。',
+  '不要解释，不要分析，直接写正文。','',
+  '【样本A：叙事】',
+  '我昨天晚上做了个梦 梦到我在一个没去过的公园 然后雪特别特别大 我是跟一个人去的',
+  '但那个人我忘记是谁了 然后他打了伞 但是没给我打伞 然后雪就变成雨了',
+  '我还还路过了几道门 差不多就这样吧','',
+  '【样本B：情绪】',
+  '就是我觉得你这个人挺厉害的 嗯换位思考一下 换别人可能做不到你这样',
+  '其实这段时间我我自己也过得不怎么好 也不是说不高兴 就是有点说不上来',
+  '反正就是这样子','',
+  '【样本C：抱怨】',
+  '我跟你们说 我前两天被气死了 就那种 明明我没惹他 他非要针对我 恶不恶心',
+  '要么就互删啊 别恶心我 我真的搞不懂 为什么会这样','',
+  '【学这三段的什么】',
+  '一、不用逗号句号，用空格断句，句子很短，一句话就一个想法。',
+  '二、高频词：就是、其实、反正、好像、那种、怎么说呢。',
+  '三、语气词放句尾：吧、嘛、呢、啊、呀、这样子。',
+  '四、会自我重复：我我自己、还还、很很、没有给没有给。',
+  '五、说到一半改口：也不是说不、其实也不算、我也不知道算不算。',
+  '六、说完一段会突然收住：差不多就这样吧、反正就是这样子。',
+  '七、只有叙述连续动作时才密集用"然后"。讲感受的时候不用，讲感受靠"就是""其实""反正"。','',
+  '【禁止】',
+  '不要书面语、成语、四字短语',
+  '不要分段，不要小标题',
+  '不要总结、推理、升华',
+  '不要每句都以"然后"开头',
+  '不要把"括号""省略号"这类格式词写进正文',
+  '不要出现"以下""综上""总之"','',
+  '【剂量】',
+  '1：只加语气词和空格断句，内容基本不动',
+  '2：追加自我重复、改口、无关细节',
+  '3：追加开场句、括号里的真心话',
+  '4：全部加满，含同音错别字、整句重复、半途而废'
+].join('\n');
+
+/* ================= 词池 ================= */
+const OPEN=['是这样的','我跟你们说','我该怎么说呢','就是','其实','那个'];
+const CONN=['然后','然后','然后','而且','后面','接着'];
+const FILL=['嗯','呃','啊','那个','就是','反正','好像','可能','怎么说呢','我也不知道'];
+const MIDFILL=['那种','就是','反正','好像','嗯'];
+const TAILWORD=['吧','嘛','呢','啊','呀','这样子','反正就是这样子'];
+const STUTTER=['我我自己','很很','还还','要要','我就只','没有给没有给'];
+const AMP=['特别特别','很多很多','很高很高','好久好久','很很'];
+const HEDGE=['也不是说不','其实也不算','啊那也不能这么说吧','我也不知道算不算','说不上来'];
+const PAREN=['（其实我早就这么想了）','（这话我只跟你说）','（我也不知道为什么）',
+  '（反正就是这样吧）','（说出来舒服些了）'];
+const DETAIL=['那天好像是周六','我记得当时是下午三点多','穿的那件是灰的上面有个小熊',
+  '那个东西不知道是谁的','好像还挺新的','就在楼下那个走廊','就是那种很普通的公园',
+  '雨好像下了一会儿','我记不太清了','反正就挺莫名其妙的','那个场面我现在还记得',
+  '手里还拿着个什么东西','我记得我穿的是拖鞋','那个地方我以前没去过',
+  '当时好像是冬天','旁边好像还有人在看','我也忘了是谁先开口的'];
+const FEEL=['我觉得有点解压','我觉得有点爽','我心里咯噔一下','我也不知道那算什么感觉',
+  '然后我就笑了','我居然没什么感觉','说不上来是难受还是别的'];
+const DIAG=['我可能是天生坏种','我觉得我有点心理变态','我可能有点阴暗',
+  '我觉得我心里有块是黑的','我是不是有点共情缺陷'];
+const ASK=['你说我这样算正常吗','你会不会觉得我很奇怪','我是不是很坏','你觉得呢','你说呢'];
+const TAIL=['差不多就这样吧','这样子','好了拜拜','多的我不说了','我也不知道我在说什么',
+  '反正就这样','我记得的就这些了','大概吧','然后后面就忘了'];
+const SECRET=['本来想说这是秘密来着','我跟你说个秘密 你不要告诉别人哦',
+  '有件事我一直没跟别人讲过','这事我憋很久了','我只跟你一个人说'];
+const HOMO=[[/都/g,'豆'],[/要/g,'药'],[/不/g,'补'],[/被/g,'呗'],[/再/g,'在'],[/得/g,'的']];
+function homo(s){const [re,to]=rnd(HOMO);return s.replace(re,to);}
+const VERB=[[/打死|弄死|杀掉/g,'虐杀'],[/打(人|他|她|它|了)/g,'虐打$1'],
+  [/踩死|踩烂/g,'碾碎'],[/偷/g,'顺走'],[/扔掉|丢掉|丢了/g,'丢出去'],
+  [/踢飞/g,'踹飞'],[/骂/g,'辱骂'],[/说谎|撒谎/g,'编造']];
+
+function easter(t){
+  const o=[];
+  if(/兔/.test(t))o.push('那个声音真的很响','我到现在都记得');
+  if(/伞|梦/.test(t))o.push('然后他依旧没有给我打伞','然后他依旧没有给我打伞');
+  if(/量表|测试|报告|问卷|测评/.test(t))o.push('我往好了填的');
+  if(/天才/.test(t))o.push('我真是天才');
+  if(/咨询|医生|治疗|门诊/.test(t))o.push('咨询师说这很正常','可是我真的');
+  if(/秘密/.test(t))o.push('所以你不许告诉别人');
+  if(/阴暗|变态|坏种/.test(t))o.push('你说我是不是很阴暗');
+  if(/酒/.test(t))o.push('再也不喝了......好难受','但是喝爽了');
+  return o;
+}
+
+/* ================= 本地引擎 ================= */
+function inflateLocal(text,lv){
+  let body=text;
+  if(lv>=4)VERB.forEach(([re,to])=>{body=body.replace(re,to);});
+
+  const chunks=body.split(/[，。！？；、,.!?\s]+/).map(s=>s.trim()).filter(Boolean);
+  if(!chunks.length)return'你是不是不想听我说';
+
+  const parts=[];
+  if(lv>=3&&chance(.7))parts.push(rnd(OPEN));
+  if(lv>=3&&chance(.4))parts.push(rnd(SECRET));
+
+  chunks.forEach((c,i)=>{
+    let x=c;
+    /* 叠词 */
+    if(lv>=2&&chance(.18)&&x.length>=2){
+      const k=x.slice(-2);
+      x=x.slice(0,-2)+rnd(AMP)+k;
+    }
+    /* 句中填充 */
+    if(chance(.22)&&x.length>4){
+      const pos=1+Math.floor(Math.random()*(x.length-1));
+      x=x.slice(0,pos)+rnd(MIDFILL)+x.slice(pos);
+    }
+    /* 同音错别字 */
+    if(lv>=3&&chance(.15))x=homo(x);
+    /* 前缀 */
+    if(chance(.28))x=rnd(FILL)+' '+x;
+    /* 连接：概率大幅下调 */
+    if(i>0&&chance(.35))x=rnd(CONN)+' '+x;
+    /* 句尾语气词 */
+    if(chance(.3))x=x+' '+rnd(TAILWORD);
+    parts.push(x);
+
+    if(lv>=2&&chance(.16))parts.push(rnd(STUTTER));
+    if(lv>=2&&chance(.15))parts.push(rnd(HEDGE));
+    if(chance(lv*.1))parts.push(rnd(DETAIL));
+    if(lv>=2&&chance(.2))parts.push('然后'+rnd(FEEL));
+    if(lv>=3&&chance(.18))parts.push(rnd(PAREN));
+    if(chance(.12))parts.push(x);
+  });
+
+  if(lv>=3&&chance(.35))parts.push('然后'+rnd(DIAG));
+  parts.push(rnd(TAIL));
+  if(lv>=3&&chance(.5))parts.push(rnd(ASK));
+
+  const egg=easter(text);
+  if(egg.length&&chance(.85))parts.push(rnd(egg));
+
+  let out=parts[0]||'';
+  for(let i=1;i<parts.length;i++)out+=(chance(.1)?'  ':' ')+parts[i];
+  return out;
+}
+
+/* ================= API 引擎 ================= */
+function getCfg(){
+  return{base:localStorage.getItem('np_base')||'',key:localStorage.getItem('np_key')||'',
+    model:localStorage.getItem('np_model')||''};
+}
+function saveCfg(){
+  localStorage.setItem('np_base',$('base').value.trim().replace(/\/$/,''));
+  localStorage.setItem('np_key',$('key').value.trim());
+  localStorage.setItem('np_model',$('model').value.trim());
+  $('goBtn').textContent='配置已保存';
+  setTimeout(()=>$('goBtn').textContent='膨 胀 一 下',1400);
+}
+function loadCfg(){
+  const c=getCfg();
+  $('base').value=c.base;$('key').value=c.key;$('model').value=c.model;
+}
+
+async function inflateAPI(text,lv){
+  const c=getCfg();
+  if(!c.base||!c.key||!c.model)throw new Error('先在 API 版里填好 Base URL、Key 和模型名。');
+  const res=await fetch(c.base+'/chat/completions',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer '+c.key},
+    body:JSON.stringify({
+      model:c.model,
+      messages:[
+        {role:'system',content:PROMPT},
+        {role:'user',content:'剂量'+lv+'：\n\n'+text}
+      ],
+      temperature:0.8,
+      max_tokens:900
+    })
+  });
+  if(!res.ok){
+    const t=await res.text();
+    throw new Error('接口返回 '+res.status+'\n'+t.slice(0,300));
+  }
+  const j=await res.json();
+  const s=j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content;
+  if(!s)throw new Error('返回里没有内容。');
+  return s.trim();
+}
+
+/* ================= 调度 ================= */
+async function run(){
+  const t=$('inp').value.trim();
+  const out=$('out'),tools=$('tools'),btn=$('goBtn');
+  if(!t){out.textContent='你是不是不想听我说';out.className='out show';tools.classList.remove('show');return;}
+
+  if(engine==='local'){
+    out.textContent=inflateLocal(t,lv);
+    out.className='out show';tools.classList.add('show');return;
+  }
+
+  btn.disabled=true;btn.textContent='生成中…';
+  out.textContent='';out.className='out show';
+  try{
+    const r=await inflateAPI(t,lv);
+    out.textContent=r;out.className='out show';tools.classList.add('show');
+  }catch(e){
+    out.textContent='接口调用失败：'+e.message+'\n\n（本结果由本地引擎生成）\n'+inflateLocal(t,lv);
+    out.className='out show err';tools.classList.add('show');
+  }
+  btn.disabled=false;btn.textContent='膨 胀 一 下';
+}
+
+function copy(e){
+  const t=$('out').textContent;
+  navigator.clipboard.writeText(t).then(()=>{
+    const b=e.target;b.textContent='已复制';
+    setTimeout(()=>b.textContent='复制',1200);
+  });
+}
+
+/* ================= 界面 ================= */
+document.querySelectorAll('.tab').forEach(b=>{
+  b.onclick=()=>{
+    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');engine=b.dataset.tab;
+    $('cfgBox').style.display=(engine==='api')?'block':'none';
+  };
+});
+document.querySelectorAll('.lv button').forEach(b=>{
+  b.onclick=()=>{
+    document.querySelectorAll('.lv button').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');lv=+b.dataset.lv;
+  };
+});
+$('fab').onclick=()=>{
+  const s=$('sheet');
+  s.classList.toggle('show');
+  $('fab').textContent=s.classList.contains('show')?'玩法 ▴':'玩法 ▾';
+};
+loadCfg();
+</script>
+</body>
+</html>
